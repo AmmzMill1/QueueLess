@@ -1,65 +1,48 @@
+![QueueLess cover showing a demo guest ticket called to the counter](docs/branding/readme-cover.png)
+
 # QueueLess
 
-QueueLess is a mobile-first virtual queue for salons. Guests scan a QR code, choose services with prices and durations, and follow their estimated wait on a private ticket. The owner manages walk-ins, chairs, and the live queue from one dashboard. Guests can use the app in English or Hindi.
+**A mobile-first virtual queue for salons.** Guests scan a QR code, choose their services, and see when it’s their turn. Owners manage walk-ins and chairs from one dashboard.
 
-| Mobile guest join | Desktop owner dashboard |
-| --- | --- |
-| <img src="docs/screenshots/mobile-join.png" width="230" alt="Mobile demo showing popular services with a haircut selected and its price"> | <img src="docs/screenshots/owner-live-queue.png" width="610" alt="Owner dashboard with one visit in service and two walk-ins waiting"> |
+[See it in action](#see-it-in-action) · [How it works](#how-it-works) · [Run locally](#run-locally)
 
-**Demo status:** This is a portfolio project with a working local demo and synthetic salon data. The screenshots show the local demo. The core guest and owner flows have been exercised with PostgreSQL and a loopback Auth fixture. Docker-backed Supabase Auth and private Realtime delivery still need an end-to-end run.
+## See it in action
+
+### 1. Join from a phone
+
+<a href="docs/screenshots/mobile-join.png"><img src="docs/screenshots/mobile-join.png" width="350" alt="Demo Salon’s illustrated popular services with a 20-minute haircut selected at ₹250"></a>
+
+The guest selects a ₹250 haircut and reviews the price before joining.
+
+### 2. Call the guest from the dashboard
+
+<a href="docs/screenshots/owner-live-queue.png"><img src="docs/screenshots/owner-live-queue.png" width="100%" alt="Owner dashboard showing Q003 called at the selected chair, Start service, and two walk-ins waiting"></a>
+
+The owner calls Q003 from the selected chair. The dashboard shows who’s waiting and when the call expires.
+
+### 3. See the ticket update
+
+<a href="docs/screenshots/mobile-ticket-called.png"><img src="docs/screenshots/mobile-ticket-called.png" width="350" alt="Guest ticket Q003 in the Called state, with an instruction to show the token at the counter"></a>
+
+Q003 now tells the guest to show their token at the counter.
+
+## How it works
+
+- **Estimates across eligible chairs.** The forecast considers queue order, chair availability, active work, and barber skills. If only one barber can do a haircut and is still finishing a visit, a free chair with a different barber may leave that guest’s wait unchanged.
+- **Retained price quotes.** If a guest adds a ₹250 haircut, that line keeps its ₹250 quote even if the salon later raises the menu price to ₹300. Removing the line and adding it again uses the current price.
 
 ## Stack
 
-- Next.js 16 App Router, React 19, TypeScript, Tailwind CSS 4, and a service worker for the installable app shell.
-- PostgreSQL 17 with SQL migrations, Supabase Auth for owner sign-in, and optional Supabase Realtime revision hints. HTTP snapshots provide queue updates with polling fallback.
-- Playwright for browser tests and PGlite for the default database test suite.
-- React Bits for selected interface animations. See [the upstream notice](docs/licenses/react-bits.md).
+Next.js 16 App Router, React 19, TypeScript, Tailwind CSS 4, PostgreSQL 17, and Supabase Auth. Queue updates use HTTP snapshots with polling and optional Supabase Realtime hints. Tests use Playwright and PGlite. Selected animations use React Bits under its [upstream terms](docs/licenses/react-bits.md).
 
-## Local setup
+## Run locally
 
-Use Node.js 24 or later, pnpm 11.25.0, Docker with a running Linux container engine, and the Supabase CLI. From the project root in PowerShell:
+Use Node.js 24 or later, pnpm 11.25.0, Docker, and the Supabase CLI.
 
-```powershell
-pnpm install --frozen-lockfile
-supabase start
-supabase status -o env
-Copy-Item .env.example .env.local
-node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
-```
+1. Run `pnpm install --frozen-lockfile` and `supabase start`.
+2. Copy `.env.example` to `.env.local`. Set the local connection values and demo settings from the [development guide](docs/development.md#local-database-and-authentication).
+3. Run `pnpm seed` and `pnpm dev`. Open the [guest join page](http://localhost:3000/join/demo) and [owner sign-in](http://localhost:3000/owner) in separate browser sessions.
 
-Fill in `.env.local` with the local API and database URLs and the publishable and secret keys from the CLI. Older versions label the keys `ANON_KEY` and `SERVICE_ROLE_KEY`. Set `APP_SECRET` to the generated value and keep `APP_ORIGIN` equal to the exact browser origin, including the port. Leave `SUPABASE_JWT_SECRET` empty for polling, or configure the local legacy JWT signing secret and run `pnpm outbox` separately for private Realtime hints.
+See the [development guide](docs/development.md) for database setup, environment variables, and browser tests.
 
-The local stack applies the SQL migrations on first startup. To seed the demo, set `QUEUELESS_DEMO=1` and choose a local `DEMO_PASSWORD` of at least 12 characters, then run:
-
-```powershell
-pnpm seed
-pnpm dev
-```
-
-Open the [guest join page](http://localhost:3000/join/demo) and the [owner sign-in](http://localhost:3000/owner) in separate browser sessions. Sign in as `owner@queueless.test` with the password you chose when first seeding. The owner can print a guest QR sign under **Settings → QR and display**. Start with a haircut on the guest phone, add a beard-trim walk-in from the dashboard, and call the guest to see the ticket update.
-
-## Queue estimates and price snapshots
-
-- **Wait estimates** simulate eligible chairs working in parallel. The forecast uses queue order, chair availability, active work, and barber skills. It starts with configured service durations and can use eligible visit history once enough samples exist. Guests see a rounded range when a start time can be projected.
-- **Price snapshots** store each service's quoted amount in paise when that line is added to a ticket. Later menu edits leave that line's quote intact. A service added again uses the current menu price. Free and unlisted prices are distinct.
-
-## Checks
-
-```powershell
-pnpm lint
-pnpm typecheck
-pnpm test
-pnpm build
-pnpm exec playwright install chromium
-```
-
-The queue tests apply the migrations to a fresh embedded PostgreSQL database and cover queue order, permissions, price retention, and wait forecasts. For the browser flow, create an empty disposable PostgreSQL database and point the test fixture to it. The database user needs permission to create roles and schemas. Use a fresh database for each run.
-
-```powershell
-$env:QUEUELESS_BROWSER_DATABASE = 'postgresql://USER:PASSWORD@127.0.0.1:54322/queueless_browser_test'
-pnpm test:e2e --grep 'shared queue'
-```
-
-Set `QUEUELESS_E2E_PRODUCTION=1` after building to exercise the production server and service worker. To use an installed Edge browser, set `QUEUELESS_BROWSER` to its executable path. For a native database run of the queue tests, set `QUEUELESS_TEST_DATABASE` to another empty disposable PostgreSQL database before running `pnpm test`.
-
-The [original project specs](specs/) document the initial product design. The implementation now uses a single owner login for salon operations.
+**Demo status.** QueueLess is a working local portfolio demo with synthetic data. The walkthrough uses PostgreSQL and a local Auth fixture. Docker-backed Supabase Auth and private Realtime delivery still need an end-to-end run.
